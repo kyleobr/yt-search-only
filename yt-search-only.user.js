@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube: search box only
 // @namespace    https://github.com/kyleobr/yt-search-only
-// @version      0.1.0
+// @version      0.1.1
 // @description  Hides the home feed, Shorts shelves, the watch-page sidebar and the end screen. Search still works.
 // @match        https://www.youtube.com/*
 // @run-at       document-start
@@ -50,6 +50,7 @@
   };
 
   var SHEET_ID = 'ytso-sheet';
+  var OFF_KEY = 'ytso:off';
 
   function buildCss() {
     var out = [];
@@ -65,6 +66,10 @@
     return out.join('\n');
   }
 
+  function sheet() {
+    return document.getElementById(SHEET_ID);
+  }
+
   function mount() {
     var parent = document.head || document.documentElement;
     if (!parent) {
@@ -72,12 +77,48 @@
       setTimeout(mount, 10);
       return;
     }
-    if (!document.getElementById(SHEET_ID)) {
+    if (!sheet()) {
       var el = document.createElement('style');
       el.id = SHEET_ID;
       el.textContent = buildCss();
       parent.appendChild(el);
     }
+    var off = false;
+    try {
+      off = sessionStorage.getItem(OFF_KEY) === '1';
+    } catch (e) {
+      // private mode; the toggle just will not survive a reload
+    }
+    apply(off);
+    window.addEventListener('keydown', onKey, true);
+  }
+
+  function apply(off) {
+    var el = sheet();
+    if (el) {
+      // disabling the element is cheaper than removing and re-adding it, and
+      // it keeps the sheet in the head where the browser already parsed it
+      el.disabled = !!off;
+    }
+    document.documentElement.setAttribute('data-ytso', off ? 'off' : 'on');
+    try {
+      sessionStorage.setItem(OFF_KEY, off ? '1' : '0');
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  function onKey(event) {
+    if (event.repeat || !event.ctrlKey || !event.altKey) {
+      return;
+    }
+    if (String(event.key).toLowerCase() !== 'h') {
+      return;
+    }
+    event.preventDefault();
+    var next = !(sheet() && sheet().disabled);
+    apply(next);
+    console.info('[yt-search-only] sheet ' + (next ? 'off' : 'on'));
   }
 
   mount();
